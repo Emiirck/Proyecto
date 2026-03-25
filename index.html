@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="style.css">
+    <title>Gestor de Noticias - Periódico Digital</title>
+</head>
+<body>
+
+    <h1>Panel de Administración: Periódico Digital</h1>
+
+    <div class="contenedor-principal">
+        <div class="seccion-formulario">
+            <h2 id="tituloFormulario">Registrar Noticia</h2>
+            <div id="mensaje"></div>
+
+            <form id="formularioNoticias">
+                <div class="form-group">
+                    <label for="titulo">Título de la noticia:</label>
+                    <input type="text" id="titulo" required>
+                </div>
+                <div class="form-group">
+                    <label for="categoria">Categoría:</label>
+                    <select id="categoria" required>
+                        <option value="">Seleccione una categoría...</option>
+                        <option value="Política">Política</option>
+                        <option value="Economía">Economía</option>
+                        <option value="Deportes">Deportes</option>
+                        <option value="Sociedad">Sociedad</option>
+                        <option value="Internacional">Internacional</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="autor">Autor:</label>
+                    <input type="text" id="autor" required>
+                </div>
+                <div class="form-group">
+                    <label for="fecha">Fecha de publicación:</label>
+                    <input type="date" id="fecha" required>
+                </div>
+                <div class="form-group">
+                    <label for="resumen">Resumen o descripción corta:</label>
+                    <textarea id="resumen" rows="3" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="contenido">Contenido completo de la noticia:</label>
+                    <textarea id="contenido" rows="5" required></textarea>
+                </div>
+
+                <button type="submit" class="btn-guardar" id="btnGuardar">Guardar Noticia</button>
+                <button type="button" class="btn-cancelar" id="btnCancelar" onclick="cancelarEdicion()">Cancelar Edición</button>
+            </form>
+        </div>
+
+        <div class="seccion-noticias">
+            <h2>Portada de Noticias</h2>
+            <div id="contenedorNoticias" class="cuadricula-noticias">
+                <p>Cargando noticias...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN ---
+        const BASE_URL = 'https://crudcrud.com/api/312565e7bc164cb1b7a8dd249201709b/noticias';
+        
+        // Variables de estado
+        let noticiaEnEdicionId = null; // Si es null, estamos creando, si tiene hay un ID, estamos editando
+        let listaGlobalNoticias = [];  // Guardamos las noticias en memoria para poder cargarlas en el formulario
+
+        // Elementos del DOM
+        const formulario = document.getElementById('formularioNoticias');
+        const divMensaje = document.getElementById('mensaje');
+        const contenedorNoticias = document.getElementById('contenedorNoticias');
+        const tituloFormulario = document.getElementById('tituloFormulario');
+        const btnGuardar = document.getElementById('btnGuardar');
+        const btnCancelar = document.getElementById('btnCancelar');
+
+        // --- TAREA 2: OBTENER Y MOSTRAR NOTICIAS (GET) ---
+        async function obtenerNoticias() {
+            try {
+                const respuesta = await fetch(BASE_URL);
+                if (!respuesta.ok) throw new Error('Error al obtener noticias');
+                
+                const noticias = await respuesta.json();
+                listaGlobalNoticias = noticias; // Guardamos en memoria
+                renderizarNoticias(noticias);
+            } catch (error) {
+                console.error(error);
+                contenedorNoticias.innerHTML = '<p style="color:red;">Error al cargar las noticias. Revisa el ID de la API.</p>';
+            }
+        }
+
+        function renderizarNoticias(noticias) {
+            contenedorNoticias.innerHTML = ''; // Limpiamos el contenedor
+            
+            if (noticias.length === 0) {
+                contenedorNoticias.innerHTML = '<p>No hay noticias publicadas. ¡Registra una nueva!</p>';
+                return;
+            }
+
+            noticias.forEach(noticia => {
+                const tarjeta = document.createElement('div');
+                tarjeta.className = 'tarjeta-noticia';
+                
+                tarjeta.innerHTML = `
+                    <h3>${noticia.titulo}</h3>
+                    <div class="meta-datos">
+                        <span class="categoria-badge">${noticia.categoria}</span> | 
+                        <strong>${noticia.autor}</strong> | ${noticia.fecha}
+                    </div>
+                    <p class="resumen">${noticia.resumen}</p>
+                    <div class="acciones">
+                        <button class="btn-editar" onclick="prepararEdicion('${noticia._id}')">Editar</button>
+                        <button class="btn-eliminar" onclick="eliminarNoticia('${noticia._id}')">Eliminar</button>
+                    </div>
+                `;
+                contenedorNoticias.appendChild(tarjeta);
+            });
+        }
+
+        // --- TAREA 1 y 3: GUARDAR (POST) o ACTUALIZAR (PUT) ---
+        formulario.addEventListener('submit', async function(evento) {
+            evento.preventDefault(); 
+
+            // Construimos el objeto con los datos del formulario
+            const datosNoticia = {
+                titulo: document.getElementById('titulo').value,
+                categoria: document.getElementById('categoria').value,
+                autor: document.getElementById('autor').value,
+                fecha: document.getElementById('fecha').value,
+                resumen: document.getElementById('resumen').value,
+                contenido: document.getElementById('contenido').value
+            };
+
+            try {
+                let respuesta;
+
+                if (noticiaEnEdicionId === null) {
+                    // TAREA 1: CREAR (POST)
+                    respuesta = await fetch(BASE_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(datosNoticia)
+                    });
+                    mostrarMensaje('Noticia registrada correctamente.', 'exito');
+                } else {
+                    // TAREA 3: ACTUALIZAR (PUT)
+                    // Importante: crudcrud requiere que enviemos la URL con el ID, pero que no se envie _id en el body
+                    respuesta = await fetch(`${BASE_URL}/${noticiaEnEdicionId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(datosNoticia)
+                    });
+                    mostrarMensaje('Noticia actualizada correctamente.', 'exito');
+                    cancelarEdicion(); // Volvemos al modo de creación
+                }
+
+                if (!respuesta.ok) throw new Error('Error en la petición a la API');
+
+                formulario.reset();
+                obtenerNoticias(); // Refrescamos la lista automáticamente
+
+            } catch (error) {
+                console.error(error);
+                mostrarMensaje('Hubo un error al procesar la solicitud.', 'error');
+            }
+        });
+
+        // --- TAREA 2: ELIMINAR NOTICIA (DELETE) ---
+        async function eliminarNoticia(id) {
+            // Confirmación básica antes de borrar
+            if (!confirm('¿Estás seguro de que deseas eliminar esta noticia?')) return;
+
+            try {
+                const respuesta = await fetch(`${BASE_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (!respuesta.ok) throw new Error('Error al eliminar');
+
+                mostrarMensaje('Noticia eliminada.', 'exito');
+                
+                // Si estamos editando la noticia que acabamos de borrar, cancelamos la edición
+                if (noticiaEnEdicionId === id) cancelarEdicion();
+                
+                obtenerNoticias(); // Refrescamos la lista automáticamente sin recargar la página
+
+            } catch (error) {
+                console.error(error);
+                mostrarMensaje('Error al intentar eliminar la noticia.', 'error');
+            }
+        }
+
+        // --- TAREA 3: PREPARAR FORMULARIO PARA EDICIÓN ---
+        function prepararEdicion(id) {
+            // Buscamos la noticia en nuestra lista global
+            const noticia = listaGlobalNoticias.find(n => n._id === id);
+            if (!noticia) return;
+
+            // Cargamos los datos en el formulario
+            document.getElementById('titulo').value = noticia.titulo;
+            document.getElementById('categoria').value = noticia.categoria;
+            document.getElementById('autor').value = noticia.autor;
+            document.getElementById('fecha').value = noticia.fecha;
+            document.getElementById('resumen').value = noticia.resumen;
+            document.getElementById('contenido').value = noticia.contenido;
+
+            // Cambiamos el estado y la interfaz visual
+            noticiaEnEdicionId = id;
+            tituloFormulario.textContent = 'Editar Noticia';
+            btnGuardar.textContent = 'Actualizar Noticia';
+            btnGuardar.style.backgroundColor = '#f39c12'; // Color naranja para indicar edición
+            btnCancelar.style.display = 'block';
+
+        }
+
+        // Función auxiliar para volver al modo "Crear"
+        function cancelarEdicion() {
+            formulario.reset();
+            noticiaEnEdicionId = null;
+            tituloFormulario.textContent = 'Registrar Noticia';
+            btnGuardar.textContent = 'Guardar Noticia';
+            btnGuardar.style.backgroundColor = '#27ae60';
+            btnCancelar.style.display = 'none';
+        }
+
+        // Función auxiliar para mostrar alertas en pantalla
+        function mostrarMensaje(texto, tipo) {
+            divMensaje.textContent = texto;
+            divMensaje.className = tipo;
+            divMensaje.style.display = 'block';
+            // Ocultar el mensaje después de 3 segundos
+            setTimeout(() => { divMensaje.style.display = 'none'; }, 3000);
+        }
+
+        // --- Empezar el Programa ---
+        // Con esto hacemos lo que nos piden de que se muestren las noticias al ejecutar el programa
+        obtenerNoticias();
+
+    </script>
+</body>
+</html>
